@@ -52,12 +52,13 @@ internal fun CorporatePublicationDialog(
 
     LaunchedEffect(client, feed, recordId) {
         perform {
-            val policy = client.advertisingPolicy(feed)
+            // Individual agents can submit approvals but cannot read the office's limits.
+            val policy = if (client.me().canAssign) client.advertisingPolicy(feed) else null
             val stored = client.property(recordId)
             row = stored
             val current = if (stored == null) JSONObject().put("state", "not_requested").put("revision", 0)
                 else client.feedOffer(feed, recordId)
-            available = policy.optBoolean("feed_configured") && policy.optBoolean("enabled")
+            available = policy == null || (policy.optBoolean("feed_configured") && policy.optBoolean("enabled"))
             offer = current
         }
     }
