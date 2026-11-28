@@ -29,6 +29,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ru.vladis.realtorai.MainVm
+import ru.vladis.realtorai.office.OfficeFeed
+import ru.vladis.realtorai.office.OfficeSettings
 import ru.vladis.realtorai.ui.*
 
 private val statusText = mapOf("published" to "опубликовано (подтверждено API)", "exported" to "выгружено в файл — публикация НЕ подтверждена",
@@ -203,6 +205,9 @@ private val statusText = mapOf("published" to "опубликовано (под�
     var preview by remember { mutableStateOf(false) }; var priceDlg by remember { mutableStateOf(false) }
     var soldDlg by remember { mutableStateOf(false) }; var delDlg by remember { mutableStateOf(false) }
     var approve by remember(id) { mutableStateOf(false) }
+    val officeSettings = remember(ctx) { runCatching { OfficeSettings(ctx.applicationContext) }.getOrNull() }
+    val officeSession = remember(officeSettings) { runCatching { officeSettings?.session() }.getOrNull() }
+    var corporateFeed by remember(id) { mutableStateOf<OfficeFeed?>(null) }
     var rights by remember(id) { mutableStateOf(false) }
     var editDetails by remember(id) { mutableStateOf(Checks.blocking(cur.copy(phone = cur.phone.ifBlank { pvm.secrets.get("phone") })).isNotEmpty()) }
     fun draft() = cur.copy(address = address.trim(), price = price.toLongOrNull() ?: 0, area = area.replace(',', '.').toDoubleOrNull() ?: 0.0,
@@ -210,7 +215,7 @@ private val statusText = mapOf("published" to "опубликовано (под�
         kitchenArea = kitchen.replace(',', '.').toDoubleOrNull() ?: 0.0, renovation = reno.trim(), extra = extra.trim(), phone = phone.trim(),
         market = if (market == "Первичка") "primary" else "secondary", title = title.trim(), description = desc.trim())
     BackHandler { if (!pvm.busy) { pvm.save(draft()); close() } }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { u -> if (u.isNotEmpty()) pvm.addPhotos(draft(), u) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { u -> if (u.isNotEmpty()) pvm.addPhotos(id, u) }
     val myPubs = pubs.filter { it.listingId == id }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Row(verticalAlignment = Alignment.CenterVertically) { IconButton({ pvm.save(draft()); close() }, enabled = !pvm.busy) { Icon(Icons.Default.ArrowBack, "Назад") }; Title("Карточка объекта") } }
@@ -238,6 +243,14 @@ private val statusText = mapOf("published" to "опубликовано (под�
                 pvm.log?.let { Text(it, color = Muted) }
             }
         }
+        if (property != null && property.status in setOf("active", "deal") && cur.market == "secondary" && officeSession != null) item {
+            AppCard {
+                Text("Корпоративные фиды", style = MaterialTheme.typography.titleMedium)
+                OfficeFeed.entries.forEach { feed ->
+                    TextButton({ corporateFeed = feed }, enabled = !pvm.busy) { Text(feed.label) }
+                }
+            }
+        }
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(cur.photoList(), key = { it }) { p ->
@@ -250,7 +263,7 @@ private val statusText = mapOf("published" to "опубликовано (под�
             }
             Text("Нажмите на фото — сделать обложкой (изумрудная рамка)", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
-        item { OutlinedButton({ pick.launch("image/*") }) { Text("Добавить фото (${cur.photoList().size})") } }
+        item { OutlinedButton({ pick.launch("image/*") }, enabled = cur.status != "sold" && !pvm.busy) { Text("Добавить фото (${cur.photoList().size})") } }
         item {
             OutlinedButton({ editDetails = !editDetails }) { Text(if (editDetails) "Скрыть параметры" else "Проверить и изменить параметры") }
             if (!editDetails) Text("${cur.address} · ${cur.area} м² · ${cur.price.rub()}", color = Muted)
@@ -295,6 +308,13 @@ private val statusText = mapOf("published" to "опубликовано (под�
         if (myPubs.any { it.status != "none" }) item { AppCard { Text("Площадки", fontWeight = FontWeight.SemiBold); PubLines(myPubs, false) } }
         item { TextButton({ delDlg = true }) { Text("Удалить карточку", color = MaterialTheme.colorScheme.error) } }
     }
+    corporateFeed?.let { feed ->
+        if (property != null && officeSession != null && officeSettings != null) {
+            CorporatePublicationDialog(feed, officeSession, officeSettings.recordId(property.id), property, draft(),
+                offers.firstOrNull { it.id == property.sourceOfferId }?.photoUrls, canSubmit = cur.status != "sold" && property.status == "active",
+                dismiss = { corporateFeed = null })
+        }
+    }
     if (approve) AlertDialog(onDismissRequest = { approve = false }, title = { Text("Подтвердите разрешение") }, text = {
         Column {
             Text("Карточка будет отправлена в подключённые Telegram и ВКонтакте. Площадки с XML принимают отдельный экспорт. Платное продвижение здесь не запускается.")
@@ -327,7 +347,7 @@ private val statusText = mapOf("published" to "опубликовано (под�
             dismissButton = { TextButton({ priceDlg = false }) { Text("Отмена") } })
     }
     if (soldDlg) AlertDialog(onDismissRequest = { soldDlg = false }, title = { Text("Объект продан?") },
-        text = { Text("Telegram и ВК: публикации будут удалены через API. Авито/Циан/Домклик/Яндекс/VT 24: объект исключается из выгрузок — снятие произойдёт после загрузки нового фида.") },
+        text = { Text("Telegram и ВК: публикации будут удалены через API. Авито/Циан/Домклик/Яндекс/VT 24: объект исключается из выгрузок — снятие проверяется после загрузки нового фида. Корпоративные фиды можно проверить в карточке.") },
         confirmButton = { Button({ pvm.save(draft()); pvm.markSold(id); soldDlg = false }) { Text("Снять") } }, dismissButton = { TextButton({ soldDlg = false }) { Text("Отмена") } })
     if (delDlg) AlertDialog(onDismissRequest = { delDlg = false }, title = { Text("Удалить карточку?") },
         text = { Text("Публикации на площадках не снимаются — сначала отметьте объект проданным.") },

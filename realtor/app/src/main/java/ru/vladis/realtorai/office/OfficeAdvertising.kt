@@ -56,15 +56,16 @@ internal fun OfficeAdvertisingPolicy(
 @Composable
 internal fun OfficeAdvertisingOffer(
     feed: OfficeFeed, row: OfficeRow, offer: JSONObject, local: Property?, draft: Listing?, close: () -> Unit,
-    approve: (JSONObject) -> Unit, withdraw: () -> Unit, reserve: (() -> Unit)?
+    approve: (JSONObject) -> Unit, withdraw: () -> Unit, reserve: (() -> Unit)?,
+    sourcePhotos: List<String> = emptyList(), busy: Boolean = false, problem: String? = null
 ) {
     val state = offer.getString("state")
     val active = state == "in_feed" || state == "feed_disabled"
     var consent by remember(row.id) { mutableStateOf("") }
-    var phone by remember(row.id) { mutableStateOf("") }
+    var phone by remember(row.id) { mutableStateOf(ru.vladis.realtorai.hunter.ListingOrigin.dialable(draft?.phone).orEmpty()) }
     var description by remember(row.id) { mutableStateOf((draft?.description ?: local?.description).orEmpty().take(3000)) }
-    var photos by remember(row.id) { mutableStateOf("") }
-    var floor by remember(row.id) { mutableStateOf(local?.floor?.takeIf { it > 0 }?.toString().orEmpty()) }
+    var photos by remember(row.id) { mutableStateOf(sourcePhotos.take(10).filter { it.length <= 512 }.joinToString("\n")) }
+    var floor by remember(row.id) { mutableStateOf((draft?.floor ?: local?.floor)?.takeIf { it > 0 }?.toString().orEmpty()) }
     var floors by remember(row.id) { mutableStateOf(draft?.floorsTotal?.takeIf { it > 0 }?.toString().orEmpty()) }
     var rights by remember(row.id) { mutableStateOf(false) }
     val links = photos.lines().map(String::trim).filter(String::isNotEmpty)
@@ -83,6 +84,7 @@ internal fun OfficeAdvertisingOffer(
                 "withdrawn_from_feed" -> "Исключён из корпоративного фида."
                 else -> "Ещё не добавлен в корпоративный фид."
             })
+            problem?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
             if (reserve != null) TextButton(reserve) { Text("Зарезервировать бюджет") }
             if (!active) {
                 Field(consent, { consent = it.take(180) }, "Реквизиты согласия собственника")
@@ -100,14 +102,14 @@ internal fun OfficeAdvertisingOffer(
             }
         }
     }, confirmButton = {
-        if (active) Button(withdraw) { Text("Убрать из фида") }
+        if (active) Button(withdraw, enabled = !busy) { Text("Убрать из фида") }
         else Button({
             approve(JSONObject().put("consent_reference", consent.trim()).put("phone", phone)
                 .put("media_rights", rights).put("description", description.trim())
                 .put("floor", floorNumber).put("images", JSONArray(links)).apply {
                     if (cian) put("floors_total", floorsTotal)
                 })
-        }, enabled = rights && consent.isNotBlank() && phone.matches(Regex("\\+7[0-9]{10}")) &&
+        }, enabled = !busy && rights && consent.isNotBlank() && phone.matches(Regex("\\+7[0-9]{10}")) &&
             descriptionValid && floorsValid && floorNumber != null && floorNumber in 1..150 &&
             links.size in 1..10 && links.all { it.startsWith("https://") && it.length <= 512 }) {
             Text("Добавить в фид")

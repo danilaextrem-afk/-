@@ -64,19 +64,56 @@ class PublishVm(app: Application) : AndroidViewModel(app) {
         dao.deletePubs(l.id); dao.deleteListing(l); File(ctx.filesDir, "publish/${l.id}").deleteRecursively()
     }
 
-    fun addPhotos(l: Listing, uris: List<Uri>) = operation {
+    fun addPhotos(id: Long, uris: List<Uri>) = operation {
+        val current = dao.listing(id) ?: return@operation
+        require(current.status != "sold") { "Объект уже продан" }
         val added = withContext(Dispatchers.IO) {
-            val dir = File(ctx.filesDir, "publish/${l.id}").apply { mkdirs() }
-            uris.mapNotNull { u ->
-                runCatching {
-                    val f = File(dir, "${System.nanoTime()}.jpg")
-                    ctx.contentResolver.openInputStream(u)!!.use { i -> f.outputStream().use { o -> i.copyTo(o) } }
-                    f.absolutePath
-                }.getOrNull()
+            val dir = File(ctx.filesDir, "publish/$id").apply { mkdirs() }
+            uris.take((24 - current.photoList().size).coerceAtLeast(0)).mapNotNull { uri ->
+                val input = File.createTempFile("import-", ".image", dir)
+                val result = File.createTempFile("photo-", ".jpg", dir)
+                try {
+                    ctx.contentResolver.openInputStream(uri)?.use { source ->
+                        input.outputStream().use { target ->
+                            val buffer = ByteArray(64 * 1024)
+                            var size = 0L
+                            while (true) {
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                size += count
+                                require(size <= 25_000_000L) { "Слишком большой файл" }
+                                target.write(buffer, 0, count)
+                            }
+                        }
+                    } ?: error("Файл недоступен")
+                    result.writeBytes(Img.jpeg(input.absolutePath, 1600))
+                    result.absolutePath
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    result.delete()
+                    null
+                } finally {
+                    input.delete()
+                }
             }
         }
-        val cur = dao.listing(l.id) ?: return@operation
-        dao.saveListing(l.copy(photos = (cur.photoList() + added).joinToString("\n"), cover = cur.cover.ifBlank { added.firstOrNull() ?: "" }))
+        if (added.isEmpty()) {
+            log = "Фотографии не добавлены. Проверьте файлы и число фотографий в карточке."
+            return@operation
+        }
+        try {
+            db.withTransaction {
+                val saved = requireNotNull(dao.listing(id))
+                check(saved.status != "sold") { "Объект уже продан" }
+                dao.saveListing(saved.copy(approvedAt = null, updatedAt = System.currentTimeMillis(),
+                    photos = (saved.photoList() + added).joinToString("\n"),
+                    cover = saved.cover.ifBlank { added.first() }))
+            }
+        } catch (e: Exception) {
+            added.forEach { File(it).delete() }
+            throw e
+        }
+        if (added.size < uris.size) log = "Добавлено фото: ${added.size} из ${uris.size}."
     }
     fun removePhoto(l: Listing, path: String) = operation {
         val cur = dao.listing(l.id) ?: return@operation

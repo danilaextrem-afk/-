@@ -184,6 +184,12 @@ internal class OfficeClient(private val session: OfficeSession) {
         return OfficePage(response.objects().map(::row), response.optString("next"))
     }
 
+    suspend fun property(id: String): OfficeRow? = try {
+        row(request(listOf(OfficeSection.PROPERTIES.route, id)))
+    } catch (_: NoSuchElementException) {
+        null
+    }
+
     suspend fun share(section: OfficeSection, id: String, data: JSONObject, revision: Int?): OfficeRow =
         row(request(listOf(section.route, id), method = "PUT", data = data, revision = revision, create = revision == null))
 
