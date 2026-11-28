@@ -11,6 +11,7 @@ object ListingOrigin {
     private val slugId = Regex("(?:.*_)?([0-9]{5,})")
     private val lotId = Regex("[A-Za-z0-9_-]{4,100}")
     private val uuid = Regex("[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+    private val domclickFlat = Regex("card/(?:sale|rent)__flat__([0-9]{5,})")
     private val onrealtSale = Regex("k[uy]pit-kvartiru(?:-[^/]+)?")
     private val irrSale = Regex(".+-advert([0-9]+)[.]html")
     private val telegramChannel = Regex("[A-Za-z][A-Za-z0-9_]{3,}")
@@ -33,6 +34,7 @@ object ListingOrigin {
                 path.size == 3 && path[1] in listOf("kvartiry", "komnaty", "doma_dachi_kottedzhi")
             }
             hostIs("domclick.ru") -> last.takeIf { path.size == 3 && path[0] == "card" && it.matches(uuid) }
+                ?: domclickFlat.matchEntire(path.joinToString("/"))?.groupValues?.get(1)
             hostIs("realty.yandex.ru") -> last.takeIf { path.size == 2 && path[0] == "offer" && it.matches(numeric) }
             hostIs("move.ru") -> slugId.matchEntire(last)?.groupValues?.get(1)?.takeIf { path.size == 2 && path[0] == "objects" }
             hostIs("mirkvartir.ru") -> last.takeIf { path.size == 1 && it.matches(numeric) }

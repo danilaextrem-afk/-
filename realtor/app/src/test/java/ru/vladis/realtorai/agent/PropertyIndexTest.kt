@@ -41,6 +41,16 @@ class PropertyIndexTest {
         assertNull(PropertyIndex.canonical(move, "https://move.ru/objects/sdaetsya_kvartira_9293358415/"))
     }
 
+    @Test fun domclickNumericDetailCanBeFoundAndShared() {
+        val domclick = PropertyIndex.sites.single { it.domain == "domclick.ru" }
+        val listing = "https://domclick.ru/card/sale__flat__2078370646"
+        assertEquals(listing, PropertyIndex.canonical(domclick, "$listing?utm_source=test"))
+        assertEquals("domclick.ru:2078370646", ru.vladis.realtorai.publish.SaleIntake.sharedLink(listing)?.identity)
+        assertNull(PropertyIndex.canonical(domclick, "https://domclick.ru/card/rent__flat__2078370646"))
+        assertNull(ru.vladis.realtorai.publish.SaleIntake.sharedLink("https://domclick.ru/card/rent__flat__2078370646"))
+        assertNull(PropertyIndex.canonical(domclick, "https://domclick.ru/pokupka/kvartiry"))
+    }
+
     @Test fun continuationKeepsThePriorQuery() {
         val query = ListingQuery(place = "Химки", rooms = 2)
         val prior = SearchConversation(current = query, seen = listOf("index:https://example.com/1"))

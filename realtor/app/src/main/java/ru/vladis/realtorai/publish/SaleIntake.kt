@@ -13,8 +13,12 @@ object SaleIntake {
 
     internal fun sharedLink(raw: String): ListingOrigin.Original? = urlPattern.findAll(raw.take(8_000)).firstNotNullOfOrNull {
         val candidate = it.value.trimEnd('.', ',', ';', '!', ']')
-        val path = ListingOrigin.webUrl(candidate)?.pathSegments.orEmpty()
-        if (path.firstOrNull() == "rent") null else ListingOrigin.original(Offer(source = "Поделиться", url = candidate))
+        val url = ListingOrigin.webUrl(candidate) ?: return@firstNotNullOfOrNull null
+        val path = url.pathSegments
+        val domclickRent = (url.host == "domclick.ru" || url.host.endsWith(".domclick.ru")) &&
+            path.firstOrNull() == "card" && path.getOrNull(1)?.let { it == "rent" || it.startsWith("rent__") } == true
+        if (path.firstOrNull() == "rent" || domclickRent) null
+        else ListingOrigin.original(Offer(source = "Поделиться", url = candidate))
     }
 
     internal fun requested(text: String): Boolean {

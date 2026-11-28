@@ -23,7 +23,7 @@ internal object PropertyIndex {
     internal val sites = listOf(
         Site("Авито", "avito.ru", Regex("/[^/]+/kvartiry/[^/]+_[0-9]+/?")),
         Site("Циан", "cian.ru", Regex("/sale/flat/[0-9]+/?")),
-        Site("Домклик", "domclick.ru", Regex("/card/sale/[0-9a-fA-F-]{36}/?")),
+        Site("Домклик", "domclick.ru", Regex("/card/(?:sale/[0-9a-fA-F-]{36}|sale__flat__[0-9]{5,})/?")),
         Site("Яндекс Недвижимость", "realty.yandex.ru", Regex("/offer/[0-9]+/?")),
         Site("М2", "m2.ru", Regex("/[^/]+/nedvizhimost/[^/]+/(?:[0-9a-fA-F-]{36}|[^/]+_[0-9]{5,})/?")),
         Site("ONREALT", "onrealt.ru", Regex("/[^/]+/k[uy]pit-kvartiru(?:-[^/]+)?/[0-9]+/?")),
