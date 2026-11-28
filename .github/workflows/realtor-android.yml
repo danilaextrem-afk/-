@@ -8,6 +8,7 @@ on:
         default: false
   push:
     branches: [realtorai-build-04]
+    tags: [realtorai-v1.0]
     paths:
       - "realtor/**"
       - .github/workflows/realtor-android.yml
@@ -89,15 +90,24 @@ jobs:
             reports/
           if-no-files-found: error
   signed-release:
-    if: ${{ github.ref_name == 'realtorai-build-04' }}
+    if: ${{ github.ref == 'refs/heads/realtorai-build-04' || github.ref == 'refs/tags/realtorai-v1.0' }}
     needs: [android, office]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - uses: actions/checkout@v4
+        if: github.ref_type == 'tag'
+        with:
+          fetch-depth: 0
+      - name: Verify the release commit is in the Realtor branch
+        if: github.ref_type == 'tag'
+        run: |
+          git fetch --no-tags origin realtorai-build-04
+          git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD
       - name: Check production signing configuration
         id: signing
         env:
-          REQUIRE_PRODUCTION: ${{ inputs.production }}
+          REQUIRE_PRODUCTION: ${{ inputs.production || github.ref == 'refs/tags/realtorai-v1.0' }}
           KEYSTORE_DATA: ${{ secrets.REALTOR_SIGNING_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.REALTOR_SIGNING_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.REALTOR_SIGNING_ALIAS }}
@@ -155,3 +165,24 @@ jobs:
           name: RealtorAI-1.0-production
           path: release/
           if-no-files-found: error
+  publish-release:
+    if: ${{ github.ref == 'refs/tags/realtorai-v1.0' }}
+    needs: [signed-release]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: RealtorAI-1.0-production
+          path: release
+      - name: Publish the verified signed APK
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" RealtorAI-1.0.apk SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --title "Realtor AI 1.0" \
+            --notes "Установочный APK для Android ARM64. Для размещения и автоматического получения объявлений нужны доступы к соответствующим источникам."
