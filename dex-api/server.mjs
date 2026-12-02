@@ -21,12 +21,17 @@ function publicOrder(r){return {id:r.id,topic:r.topic,mode:r.mode,format:r.forma
 async function notify(id){if(!env.NOTIFY_WEBHOOK_URL)return;try{const url=new URL(env.NOTIFY_WEBHOOK_URL);if(url.protocol!=='https:')return;await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...(env.NOTIFY_WEBHOOK_TOKEN?{Authorization:'Bearer '+env.NOTIFY_WEBHOOK_TOKEN}:{})},body:JSON.stringify({event:'dex.order.created',id}),signal:AbortSignal.timeout(5000),redirect:'error'})}catch{console.error('Order notification failed; order remains stored')}}
 const server=http.createServer(async(req,res)=>{try{
 const path=new URL(req.url,'http://localhost').pathname;
+const quoteCors=path==='/api/ready'||path==='/api/quotes'||/^\/api\/quotes\/[0-9a-f-]{36}$/i.test(path);
+const storefrontOrigin='https://dex-studio-portfolio.onrender.com';
+const storefrontRequest=quoteCors&&req.headers.origin===storefrontOrigin;
+if(storefrontRequest){res.setHeader('Access-Control-Allow-Origin',storefrontOrigin);res.setHeader('Vary','Origin');if(req.method==='OPTIONS'){res.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization','Access-Control-Max-Age':'600'});return res.end()}}
+
 if(req.method==='GET'&&pages[path]){const data=await readFile(pages[path]);res.writeHead(200,{...common,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' mailto:"});return res.end(data)}
 if(path==='/privacy'&&req.method==='GET'){if(!env.PRIVACY_POLICY_TEXT?.trim())return send(res,404,{error:'policy_unavailable'});res.writeHead(200,{...common,'Content-Type':'text/plain; charset=utf-8'});return res.end(env.PRIVACY_POLICY_TEXT)}
 if(path==='/health'&&req.method==='GET')return send(res,200,{ok:true});
 if(path==='/api/ready'&&req.method==='GET')return send(res,200,{orders:enabled&&await ready(),quotes:quotesEnabled&&await ready(),payments:false});
 if(!path.startsWith('/api/'))return send(res,404,{error:'not_found'});
-if(!originOk(req))return send(res,403,{error:'origin'});
+if(!storefrontRequest&&!originOk(req))return send(res,403,{error:'origin'});
 const adminPath=path.startsWith('/api/admin/');
 if(adminPath){if(!adminConfigured)return send(res,503,{error:'orders_unavailable'});if(limited(req,'admin',60))return send(res,429,{error:'rate_limit'});if(!equal(auth(req),env.ADMIN_TOKEN))return send(res,401,{error:'unauthorized'});}
 const quotePath=path==='/api/quotes'||/^\/api\/quotes\/[0-9a-f-]{36}$/i.test(path);
