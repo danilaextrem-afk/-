@@ -19,3 +19,12 @@ test('HTTP smoke: public storefront, admin shell, safe unavailable orders',async
   const cross=await fetch(base+'/api/orders',{method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.invalid'},body:'{}'});assert.equal(cross.status,403);
   const policy=await fetch(base+'/privacy');assert.equal(policy.status,404);
 });
+
+test('Configured admin: correct key reads database, invalid key rejected, public orders disabled',{skip:!process.env.DATABASE_URL||!process.env.ADMIN_TOKEN},async t=>{
+  const sock=net.createServer();await new Promise(r=>sock.listen(0,'127.0.0.1',r));const p=sock.address().port;await new Promise(r=>sock.close(r));
+  const child=spawn(process.execPath,['server.mjs'],{cwd:new URL('.',import.meta.url),env:{...process.env,PORT:String(p),ENABLE_ORDERS:'0',DATA_PROCESSING_APPROVED:'0'},stdio:['ignore','ignore','ignore']});
+  t.after(async()=>{if(child.exitCode===null){child.kill('SIGTERM');await once(child,'exit')}});
+  const base='http://127.0.0.1:'+p;let h;for(let i=0;i<80;i++){try{h=await fetch(base+'/health');if(h.ok)break}catch{}await delay(100)}
+  assert.ok(h?.ok);const bad=await fetch(base+'/api/admin/orders',{headers:{Authorization:'Bearer invalid'}});assert.equal(bad.status,401);
+  const headers={Authorization:'Bearer '+process.env.ADMIN_TOKEN};const orders=await fetch(base+'/api/admin/orders',{headers});assert.equal(orders.status,200);assert.ok(Array.isArray((await orders.json()).orders));const stats=await fetch(base+'/api/admin/stats',{headers});assert.equal(stats.status,200);assert.ok(Array.isArray((await stats.json()).counts));const ready=await fetch(base+'/api/ready');assert.equal((await ready.json()).orders,false);
+});
