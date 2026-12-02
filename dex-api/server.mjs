@@ -4,7 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
 import {validateOrder,validateUpdate,makeToken,digest,equal} from './domain.mjs';
 const env=process.env,port=Number(env.PORT||3000),db=env.DATABASE_URL?new Pool({connectionString:env.DATABASE_URL,max:5,connectionTimeoutMillis:5000,statement_timeout:5000}):null;
-const enabled=env.ENABLE_ORDERS==='1'&&env.DATA_PROCESSING_APPROVED==='1'&&env.ADMIN_TOKEN?.length>=32&&Boolean(db);
+const enabled=env.ENABLE_ORDERS==='1'&&env.DATA_PROCESSING_APPROVED==='1'&&env.ADMIN_TOKEN?.length>=32&&Boolean(db)&&/^https:\/\/[^/]+$/.test(env.PUBLIC_ORIGIN||'')&&Boolean(env.PRIVACY_POLICY_TEXT?.trim());
 let initialized=false;const limits=new Map();
 const pages={'/':new URL('../it-studio/index.html',import.meta.url),'/admin':new URL('./admin.html',import.meta.url)};
 const common={'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Permissions-Policy':'camera=(), microphone=(), geolocation=()','Cache-Control':'no-store'};
@@ -20,6 +20,7 @@ async function notify(id){if(!env.NOTIFY_WEBHOOK_URL)return;try{const url=new UR
 const server=http.createServer(async(req,res)=>{try{
 const path=new URL(req.url,'http://localhost').pathname;
 if(req.method==='GET'&&pages[path]){const data=await readFile(pages[path]);res.writeHead(200,{...common,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' mailto:"});return res.end(data)}
+if(path==='/privacy'&&req.method==='GET'){if(!env.PRIVACY_POLICY_TEXT?.trim())return send(res,404,{error:'policy_unavailable'});res.writeHead(200,{...common,'Content-Type':'text/plain; charset=utf-8'});return res.end(env.PRIVACY_POLICY_TEXT)}
 if(path==='/health'&&req.method==='GET')return send(res,200,{ok:true});
 if(path==='/api/ready'&&req.method==='GET')return send(res,200,{orders:await ready(),payments:false});
 if(!path.startsWith('/api/'))return send(res,404,{error:'not_found'});
