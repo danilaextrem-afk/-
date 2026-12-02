@@ -1,7 +1,9 @@
-"""Issue #132: read-only audio inventory. Run with Python 3; ffprobe optional.
+"""Issue #132: read-only audio inventory. Run with Python 3; ffprobe required by default; --static-only skips metadata checks.
 Static checks do not certify Godot import, Android playback or legal clearance.
 """
+import argparse
 import configparser
+import math
 import hashlib
 import json
 from pathlib import Path
@@ -18,10 +20,10 @@ KNOWN = {
 }
 
 
-def audit(root):
+def audit(root, static_only=False):
     paths = {p.relative_to(root).as_posix() for p in (root / "assets").rglob("*")
              if p.is_file() and p.suffix.lower() in {".ogg", ".wav", ".mp3"}}
-    probe = shutil.which("ffprobe")
+    probe = None if static_only else shutil.which("ffprobe")
     rows = []
     for name in sorted(paths | KNOWN.keys()):
         path = root / name
@@ -59,6 +61,8 @@ def audit(root):
         except (ValueError, configparser.Error, OSError) as exc:
             errors.append(str(exc))
         row["probe"] = "not_run"
+        if not probe and not static_only:
+            errors.append("ffprobe required for audio metadata validation")
         if probe:
             try:
                 result = subprocess.run([probe, "-v", "error", "-select_streams", "a:0",
@@ -67,17 +71,21 @@ def audit(root):
                 info = json.loads(result.stdout)
                 stream = info["streams"][0]
                 row["probe"] = info
-                if float(info["format"]["duration"]) <= 0:
-                    errors.append("nonpositive duration")
+                duration = float(info["format"]["duration"])
+                if not math.isfinite(duration) or duration <= 0:
+                    errors.append("invalid duration")
                 if rate and (int(stream["sample_rate"]) != rate or stream["channels"] != 1
                              or stream["codec_name"] != "vorbis"):
                     errors.append("unexpected encoding")
-            except (subprocess.SubprocessError, ValueError, KeyError, IndexError, OSError) as exc:
+            except (subprocess.SubprocessError, ValueError, TypeError, KeyError, IndexError, OSError) as exc:
                 errors.append("probe failed: " + str(exc))
     return rows
 
 
 if __name__ == "__main__":
-    rows = audit(ROOT)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--static-only", action="store_true", help="Skip metadata checks; not release acceptance")
+    args = parser.parse_args()
+    rows = audit(ROOT, static_only=args.static_only)
     print(json.dumps(rows, ensure_ascii=False, indent=2))
     sys.exit(1 if any(row["errors"] for row in rows) else 0)
