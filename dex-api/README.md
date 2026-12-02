@@ -4,7 +4,7 @@ The current public storefront is a static site. This backend is a separate imple
 
 Run Node 22+, install dependencies in this directory, then run npm test and npm start. Start command: node dex-api/server.mjs from repository root after installing packages in dex-api.
 
-Before live orders: provision an isolated persistent PostgreSQL instance; confirm lawful processing, required storage location, retention, privacy notice and consent language; set DATABASE_URL, PUBLIC_ORIGIN (exact HTTPS origin), ADMIN_TOKEN (unique high-entropy secret, 32+ chars), ENABLE_ORDERS=1 and DATA_PROCESSING_APPROVED=1. Use secrets in service configuration, never GitHub source. Without all gates, /api/ready reports orders:false and write endpoints reject traffic. Do not reuse QRonus database without a separate approved isolation plan.
+Before live orders: provision an isolated persistent PostgreSQL instance; confirm lawful processing, required storage location, retention, privacy notice and consent language; set DATABASE_URL, PUBLIC_ORIGIN (exact HTTPS origin), ADMIN_TOKEN (unique high-entropy secret, 32+ chars), PRIVACY_POLICY_TEXT (approved full policy, served at /privacy), ENABLE_ORDERS=1 and DATA_PROCESSING_APPROVED=1. Use secrets in service configuration, never GitHub source. Without all gates, /api/ready reports orders:false and write endpoints reject traffic. Do not reuse QRonus database without a separate approved isolation plan.
 
 Optional NOTIFY_WEBHOOK_URL and NOTIFY_WEBHOOK_TOKEN send a minimal event (order ID only) to an approved notification integration. Email provider configuration is not available yet. Do not send personal data to an unapproved provider.
 
