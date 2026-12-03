@@ -51,7 +51,7 @@ def audit(root, static_only=False):
                 raise ValueError("missing import sidecar")
             if cfg.get("deps", "source_file") != json.dumps("res://" + name):
                 errors.append("incorrect import source")
-            if path.suffix == ".ogg":
+            if path.suffix.lower() == ".ogg":
                 if not data.startswith(b"OggS"):
                     errors.append("invalid Ogg signature")
                 if cfg.get("remap", "type") != '"AudioStreamOggVorbis"':
